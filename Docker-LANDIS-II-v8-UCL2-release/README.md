@@ -39,7 +39,8 @@ docker run --rm `
 ## Included extensions
 
 See [`extensions-v8-UCL2-release.yaml`](../extensions-v8-UCL2-release.yaml),
-[`support-libraries-v8-UCL2-release.yaml`](../support-libraries-v8-UCL2-release.yaml), and
+[`support-libraries-v8-UCL2-release.yaml`](../support-libraries-v8-UCL2-release.yaml),
+[`libraries-v8-UCL2-release-prebuild.yaml`](../libraries-v8-UCL2-release-prebuild.yaml), and
 [`libraries-v8-release.yaml`](../libraries-v8-release.yaml) for the exact commit SHAs used.
 
 **Succession**
@@ -58,7 +59,7 @@ See [`extensions-v8-UCL2-release.yaml`](../extensions-v8-UCL2-release.yaml),
 | Base Fire |
 | Base Wind |
 | Biomass Harvest |
-| Biomass Hurricane |
+| Biomass Hurricane [^hurricane] |
 | Climate BDA |
 | Dynamic Biomass Fuels |
 | Dynamic Fire System |
@@ -78,6 +79,17 @@ See [`extensions-v8-UCL2-release.yaml`](../extensions-v8-UCL2-release.yaml),
     issue: it reproduces on the UCLv1 pin used by `landis-ii-v8-release`, and is still
     present on upstream master as of v4.3. Fixing it upstream is a one-liner — allocate
     the site variable (`NewSiteVar<double>()`) before populating it from the litter pool.
+
+[^hurricane]: **Hurricane 3.2.0 (upstream master, not yet released) changes its inputs.**
+    It still registers as version 3.1, and 3.1 input files stop at load. Rename
+    `MeanStormIntersectionX/Y` to `MeanLandfallIntersectionX/Y` and `LandfallSigma` to
+    `LandfallSigmaKm`, now in km (3.1 applied the value as metres), and delete
+    `InputUnitsEnglish`. In `WindReductionTableCSV`, each site's age richness (the number of
+    distinct cohort ages) selects the row with the smallest `RangeMaximum` at or above it
+    (above every row, the largest), and `FractionWindReduction` is the fraction of wind
+    speed removed: 0 leaves wind unchanged, 1 removes it all. A 3.1 table of 1s, which
+    changed nothing, now removes all wind and must become 0s. Example:
+    `tests/TestPnET_AllExtension/inputs/disturbances/biomassHuricane/Hurricane_v3.2.txt`.
 
 **Output**
 
@@ -119,7 +131,7 @@ This image builds on `Docker-LANDIS-II-v8-release` with the following addition:
   DLL that `build/extensions` already holds (`EXT_DROP_SHADOWING_DLLS` in the Dockerfile),
   so the image ships the support libraries and extensions pinned in the `*.yaml` files.
   Without this, the `Landis.Library.UniversalCohorts-v2.dll` 1.3.0.0 that three
-  extensions commit replaces the 2.0.1 copy from `Support-Library-Dlls-v8`; in 1.3.0.0,
+  extensions commit replaces the 2.0.2 copy from `Support-Library-Dlls-v8`; in 1.3.0.0,
   partial cohort removals (e.g. Biomass Harvest `(30%)`) remove nothing;
 
 All other enhancements from `Docker-LANDIS-II-v8-release` also apply:

@@ -18,6 +18,10 @@ ENV CPLUS_INCLUDE_PATH=/usr/include/gdal
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL=C.UTF-8
 
+## apt retries a download that fails with a transient HTTP error (e.g. 503 from the dotnet PPA)
+## 10 times instead of its default 3, waiting 1, 2, 4, ... up to 30 s between attempts.
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
+
 ## update and install build-time system dependencies:
 ## - `dotnet-sdk-8.0` compiles the core model and extensions;
 ## - `gdal-bin`/`libgdal-dev` provide GDAL headers some extensions compile against;
@@ -127,6 +131,17 @@ COPY support-libraries-v8-UCL2-release.yaml $LANDIS_DIR/support-libraries-v8-UCL
 
 RUN scripts/install_support_libraries_v8.sh support-libraries-v8-UCL2-release.yaml $LANDIS_DIR
 
+## build the libraries the extensions must compile against
+##
+##  - each replaces its Support-Library-Dlls-v8 copy in `build/extensions`, so it has to
+##    run after the step above and before the extensions are built;
+##  - currently `Landis.Library.PnETCohorts-v2` 2.4.2, which PnET-Succession 6.1.3 needs;
+##    see `libraries-v8-UCL2-release-prebuild.yaml`.
+
+COPY libraries-v8-UCL2-release-prebuild.yaml $LANDIS_DIR/libraries-v8-UCL2-release-prebuild.yaml
+
+RUN scripts/install_libraries_v8.sh libraries-v8-UCL2-release-prebuild.yaml $LANDIS_DIR
+
 ## get, build, and register all available extensions
 ##
 ##  - necessary files are downloaded and built using `scripts/install_extensions_v8.sh`;
@@ -134,11 +149,11 @@ RUN scripts/install_support_libraries_v8.sh support-libraries-v8-UCL2-release.ya
 ##  - it uses sparse checkout of specific directories to avoid downloading the entire repo;
 ##  - it cleans up afterwards, removing the extension source files to save space in the image;
 ##  - `EXT_DROP_SHADOWING_DLLS=true` makes it delete an extension's committed copy of any
-##    DLL already in `build/extensions` before building it. Otherwise the
-##    `Landis.Library.UniversalCohorts-v2.dll` 1.3.0.0 that Social Climate Fire, Forest
-##    Roads and Output Biomass PnET commit replaces the Support-Library-Dlls-v8 copy, and
-##    Magic Harvest's committed `Landis.Extension.BiomassHarvest-v7.dll` replaces the
-##    Biomass Harvest build;
+##    DLL already in `build/extensions` before building it. Otherwise Magic Harvest's
+##    committed `Landis.Extension.BiomassHarvest-v7.dll` replaces the Biomass Harvest
+##    build. Output Biomass PnET's committed `Landis.Library.UniversalCohorts-v2.dll`
+##    now matches the Support-Library-Dlls-v8 copy, but would replace a newer one (earlier
+##    pins of it, Social Climate Fire and Forest Roads committed the faulty 1.3.0.0);
 ##  - entries marked `type: tool` are skipped here and built after the console
 ##    rebuild (see below);
 
@@ -206,8 +221,8 @@ RUN scripts/install_extensions_v8.sh extensions-v8-UCL2-release.yaml $LANDIS_DIR
 COPY ./tests $TESTS_DIR
 
 ## The `scenario_UCLv2.txt` files live beside the `scenario.txt` the v8 image uses and
-## share the same inputs; they only comment out the extensions this image doesn't ship
-## (see each test's README).
+## share its inputs, except Hurricane's; otherwise they only comment out the extensions
+## this image doesn't ship (see each test's README).
 WORKDIR $TESTS_DIR/TestNECN_AllExtension
 
 RUN dotnet $LANDIS_CONSOLE scenario_UCLv2.txt
@@ -219,7 +234,7 @@ RUN dotnet $LANDIS_CONSOLE scenario_UCLv2.txt
 
 # RUN dotnet $LANDIS_CONSOLE scenario_UCLv2.txt
 
-# WORKDIR $TESTS_DIR/TestForCS_v8
+#WORKDIR $TESTS_DIR/TestForCS_v8
 
 # RUN dotnet $LANDIS_CONSOLE scenario.txt
 
@@ -253,6 +268,10 @@ LABEL org.opencontainers.image.authors="clem.hardy@pm.me; achubaty@for-cast.ca;"
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LC_ALL=C.UTF-8
+
+## apt retries a download that fails with a transient HTTP error (e.g. 503 from the dotnet PPA)
+## 10 times instead of its default 3, waiting 1, 2, 4, ... up to 30 s between attempts.
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
 
 ## update and install runtime-only system dependencies:
 ## - `dotnet-runtime-8.0` runs the compiled Landis.Console.dll (the SDK is not needed at runtime);
